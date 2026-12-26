@@ -1,0 +1,7 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Connection check</title><pre id="o">running</pre><script>
+(async function(){var B='https://api.mfapi.in/mf/',T=[['full','120716',{}],['full as app','120716',{credentials:'omit',referrerPolicy:'no-referrer'}],['full no-store','120716',{cache:'no-store'}],['full extra','120716?t='+Date.now(),{}],['range all','120716?startDate=2013-01-01&endDate=2027-01-01',{}],['range 1y','120716?startDate=2025-12-01&endDate=2027-01-01',{}],['latest','120716/latest',{}],['other full','122639',{}],['search','search?q=uti',{}]],o='';
+for(var i=0;i<T.length;i++){var t=T[i],s=performance.now(),r;try{var x=await fetch(B+t[1],t[2]);var j=await x.text();r=x.status+' type '+x.type+' len '+j.length+' cc '+x.headers.get('cache-control')}catch(e){r='FAILED '+e.name+' '+e.message}
+if(/^FAILED/.test(r)){try{var y=await fetch(B+t[1],Object.assign({},t[2],{mode:'no-cors'}));r+=' | no-cors ok '+y.type}catch(e){r+=' | no-cors also fails '+e.message}}
+o+=t[0]+': '+r+' ('+Math.round(performance.now()-s)+'ms)\n';document.getElementById('o').textContent=o}
+document.getElementById('o').textContent=o+'DONE'})();
+</script>
