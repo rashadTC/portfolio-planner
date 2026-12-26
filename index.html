@@ -1123,7 +1123,7 @@ if (typeof module !== 'undefined') module.exports = Engine;
   }
 
   /* ---------- actions for the extra pages ---------- */
-  function fundInfo(code) { return get(API + '/' + code).then(function (r) { var s = r && r.data && E.fundStats(r.data); if (!s) throw new Error('empty'); s.code = String(code); s.name = String(r.meta && r.meta.scheme_name || 'Fund ' + code); return s; }); }
+  function fundInfo(code) { return fundHistory(code).then(function (r) { var s = r && r.data && E.fundStats(r.data); if (!s) throw new Error('empty'); s.code = String(code); s.name = String(r.meta && r.meta.scheme_name || 'Fund ' + code); return s; }); }
   async function watch(codes) {
     if (find.busy) return; if (d.watch.length >= 4) { say('You can compare four at a time. Remove one first.', true); return; }
     find.busy = true; find.msg = ''; redraw(); var bad = 0, book = d;
@@ -1252,7 +1252,7 @@ if (typeof module !== 'undefined') module.exports = Engine;
   function setMarket(book, r) { var m = r && r.data && E.market(r.data); if (m && r.meta && /nifty 50\b/i.test(r.meta.scheme_name)) { m.name = String(r.meta.scheme_name); book.market = m; return true; } return false; }
   async function loadMarket() {
     if (mbusy) return; if (d.demo) { say('This is an example market. Import your own holdings, or clear the example, to load the real one.', true); return; }
-    mbusy = true; redraw(); var book = d, ok = false; try { ok = setMarket(book, await get(API + '/' + BENCH)); } catch (e) { ok = false; }
+    mbusy = true; redraw(); var book = d, ok = false; try { ok = setMarket(book, await fundHistory(BENCH)); } catch (e) { ok = false; }
     mbusy = false; if (ok && book === d) save(); redraw(); say(ok ? 'Market updated to ' + nice(book.market.date) + '.' : 'The market history could not be reached. Check your internet and try again.', !ok);
   }
   function marketBtn(quiet) { return '<button class="btn' + (quiet ? ' quiet' : '') + '" data-do="market"' + (mbusy ? ' disabled' : '') + '>' + ic('refresh-cw') + (mbusy ? 'Loading…' : d.market ? 'Update the market' : 'Load the market') + '</button>'; }
@@ -1349,6 +1349,10 @@ if (typeof module !== 'undefined') module.exports = Engine;
     var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 20000);
     return fetch(url, { signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).finally(function () { clearTimeout(t); });
   }
+  function fundHistory(code) {
+    function ask(extra) { return get(API + '/' + code + '?startDate=2000-01-01&endDate=' + new Date(+today() + extra * 864e5).toISOString().slice(0, 10)).then(function (r) { if (!r || !Array.isArray(r.data) || !r.data.length) throw new Error('empty'); return r; }); }
+    return ask(0).catch(function () { return ask(1 + Math.floor(Math.random() * 300)); });
+  }
   function rets(h) { return { y1: E.cagr(h, 1), y3: E.cagr(h, 3), y5: E.cagr(h, 5) }; }
   async function refresh() {
     if (busy) return; if (d.demo) { say('The example funds are made up, so they have no real prices. Import your own file first.', true); return; }
@@ -1363,7 +1367,7 @@ if (typeof module !== 'undefined') module.exports = Engine;
           if (!m) { f.msg = 'No sure match found. Search the fund on mfapi.in and type its number.'; continue; }
           code = String(m.schemeCode);
         }
-        var r = await get(API + '/' + code), h = r && r.data, nav = h && h[0] && E.num(h[0].nav), when = h && h[0] && E.parseDate(h[0].date);
+        var r = await fundHistory(code), h = r && r.data, nav = h && h[0] && E.num(h[0].nav), when = h && h[0] && E.parseDate(h[0].date);
         if (!nav || !when) { f.msg = 'No price for fund number ' + code + '. Check the number.'; continue; }
         if (today() - when > 15 * 864e5) { f.msg = 'The latest public price is old, so your price was kept.'; continue; }
         if (f.nav > 0 && (nav / f.nav > 1.6 || nav / f.nav < 0.6)) { f.msg = 'The price found (₹' + nav + ') is too different from yours, so it was not used. Check the fund number.'; continue; }
@@ -1372,7 +1376,7 @@ if (typeof module !== 'undefined') module.exports = Engine;
       } catch (e) { offline++; f.msg = 'Could not get the price. Your last price was kept.'; }
     }
     var idx = false;
-    try { var b = await get(API + '/' + BENCH); if (b.meta && /nifty 50\b/i.test(b.meta.scheme_name)) { var x = rets(b.data); x.name = b.meta.scheme_name; x.nav = E.num(b.data[0].nav); book.bench = x; idx = true; setMarket(book, b); book.picks.forEach(function (p) { if (!p.bench0) p.bench0 = E.navOn(b.data, E.parseDate(p.date)) || 0; }); } } catch (e) { /* the comparison is optional */ }
+    try { var b = await fundHistory(BENCH); if (b.meta && /nifty 50\b/i.test(b.meta.scheme_name)) { var x = rets(b.data); x.name = b.meta.scheme_name; x.nav = E.num(b.data[0].nav); book.bench = x; idx = true; setMarket(book, b); book.picks.forEach(function (p) { if (!p.bench0) p.bench0 = E.navOn(b.data, E.parseDate(p.date)) || 0; }); } } catch (e) { /* the comparison is optional */ }
     busy = false; if (book !== d) { redraw(); return; }
     if (date) d.navDate = date; save(); redraw();
     if (!d.funds.length) say(idx ? 'The index is up to date.' : 'The index could not be reached. Check your internet and try again.', !idx);
